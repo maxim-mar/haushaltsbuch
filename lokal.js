@@ -23,19 +23,7 @@ async function save({filename,data}){const f=new File([data],filename,{type:"app
  if(navigator.maxTouchPoints&&navigator.canShare?.({files:[f]})){try{return await navigator.share({files:[f]})}catch(e){if(e?.name==="AbortError")throw{code:"declined"};throw{code:"das Teilen-Menü ging nicht auf"}}}
  const a=document.createElement("a"),u=URL.createObjectURL(f);a.href=u;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(u),60000)}
 self.claude={use:async n=>{if(n==="db"){await oeffne().catch(()=>oeffne());return{doc,collection:sammlung}}if(n==="user")return{id:async()=>"ich"};if(n==="downloads")return{save};return null}};
-
-/* Erfundene Buchungen zum Ausprobieren: zwölf Monate bis heute */
-function beispiel(heute){const l=[],[J,M]=heute.split("-").map(Number);let z=7;const wuerfel=n=>(z=(z*1103515245+12345)%2147483648)/2147483648*n|0,b=(d,t,u,g,k="DKB",o={})=>{if(d<=heute)l.push(KERN.buchung({id:KERN.neueId(),d,t,u,g,k,...o}))};
- for(let n=11;n>=0;n--){const e=new Date(J,M-1-n,1,12),p=t=>KERN.tag(new Date(e.getFullYear(),e.getMonth(),t,12));
-  b(p(1),"Musterfirma","Gehalt",3400000);b(p(2),"Beispielbank Kredit","Kreditzinsen",420000);b(p(2),"Beispielbank Tilgung","Kredittilgung",380000);b(p(3),"Weltfonds","ETF-Sparplan",300000);b(p(4),"Stadtwerke Beispiel","Energie",145000);b(p(5),"Funknetz","Handy",19990);b(p(6),"Filmdienst","Streaming & Apps",12990);
-  for(let t=2;t<29;t+=2+wuerfel(3))b(p(t),["Frischmarkt","Kaufladen","Biohof"][wuerfel(3)],"Supermarkt",18000+wuerfel(6200)*10);
-  for(let t=1;t<29;t+=3)b(p(t),"Kantine","Kantine",5200+wuerfel(40)*50,"Bar");
-  for(let t=5;t<29;t+=9)b(p(t),"Bäckerei Korn","Bäcker",3500+wuerfel(50)*50,"Bar");
-  b(p(9+wuerfel(9)),"Tankstelle Süd","Tanken",52000+wuerfel(2500)*10);b(p(12+wuerfel(9)),"Trattoria Luna","Restaurant & Café",38000+wuerfel(4000)*10);
-  if(n%3===1)b(p(17),"Sportladen","Sport",64900);if(n===5)b(p(14),"Berghütte","Sonstige Reisen",486000);if(n%4===2)b(p(20),"Apotheke am Markt","Arzt & Apotheke",17450)}
- const t=n=>{const[a,c,d]=heute.split("-").map(Number);return KERN.tag(new Date(a,c-1,d-n,12))};
- b(t(1),"Marktplatz Online","Offen",34990,"DKB",{o:true});b(t(3),"Kartenzahlung Zentrum","Offen",12500,"DKB",{o:true});b(t(4),"Buchhandlung Blatt","Bildung & Bücher",22000,"DKB",{o:true});return l}
-self.EIGEN={pdf:"pdf/",probe:true,beispiel};
+self.EIGEN={pdf:"pdf/"};
 navigator.storage?.persist?.().catch(()=>{});
 /* offline starten; neue Fassung wird im Hintergrund geladen und gilt ab dem nächsten Start */
 if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("dienst.js",{updateViaCache:"none"}).then(r=>document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")r.update().catch(()=>{})})).catch(()=>{}));
