@@ -13,7 +13,7 @@ function speicher({db,uid,melde,merk=null,frist=20000}){
  const aufMonat=(z,op)=>{z.set(op.m,{...(z.get(op.m)||{}),...op.b})};
  const sicht=()=>{if(cache)return cache;const z=new Map(M);let e=E;for(const op of q)op.e?e=op.e:aufMonat(z,op);
   const b=new Map();for(const m of z.values())for(const x of Object.values(m))if(x)b.set(x.id,x);
-  return cache={buchungen:[...b.values()],einst:{...KERN.kopie(KERN.EINST0),...(e||{})}}};
+  return cache={buchungen:[...b.values()],einst:{...KERN.kopie(KERN.EINST0),...(e||b.size?{stufe:1}:{}),...(e||{})}}};
  async function schreib(op){
   if(op.e)return mit(wurzel.set(op.e));
   const d=monate.doc(op.m);
@@ -35,9 +35,10 @@ function speicher({db,uid,melde,merk=null,frist=20000}){
    if(q.length)leere();
   },
   get buchungen(){return sicht().buchungen},get einst(){return sicht().einst},
-  get bereit(){return mDa&&eDa},get etwasDa(){return M.size>0||q.length>0},get offen(){return q.length},get fehler(){return tot||fehler},get tot(){return!!tot},get laeuft(){return laeuft},
+  /* geladen: Daten da. bereit: außerdem auf dem Stand der heutigen Kategorien */
+  get geladen(){return mDa&&eDa},get bereit(){return mDa&&eDa&&sicht().einst.stufe>=2},get etwasDa(){return M.size>0||q.length>0},get offen(){return q.length},get fehler(){return tot||fehler},get tot(){return!!tot},get laeuft(){return laeuft},
   /* ops: {m,b} oder {e} */
-  tue(ops){q.push(...ops);merke();neu();return leere()},
+  tue(ops){/* erste Buchung überhaupt: Merker für den Stand der Kategorien mitschreiben */if(mDa&&eDa&&!E&&!M.size&&!q.length&&!ops.some(o=>o.e))q.push({e:sicht().einst});q.push(...ops);merke();neu();return leere()},
   nochmal:leere,
   /* Zwischenstand in Stücken, weil ein Dokument höchstens 256 KiB fassen darf */
   async lege(id,text){const n=Math.ceil(text.length/STUECK);for(let i=0;i<n;i++)await mit(staende.doc(`${id}.${i}`).set({s:id,i,n,t:text.slice(i*STUECK,(i+1)*STUECK)}));

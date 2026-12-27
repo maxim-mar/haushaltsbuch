@@ -49,8 +49,8 @@ function liesTr(seiten){
   for(const z of T)if(!z.m){const a=A.reduce((x,y)=>Math.abs(y.y-z.y)<Math.abs(x.y-z.y)?y:x,A[0]);if(!a)throw kaputt();a.z.push(z)}
   for(const a of A){const g=KERN.betrag(a.m[2]),neu=KERN.betrag(a.m[3]),b=neu-saldo;if(g===null||neu===null||Math.abs(b)!==Math.abs(g)||a.d<von||a.d>bis)throw kaputt();saldo=neu;b>0?sEin+=b:sAus-=b;
    const voll=a.z.sort((x,y)=>y.y-x.y).map(z=>z.s).filter(Boolean).join(" "),i=[a.d,b,a.typ,voll].join("|"),n=(zahl.get(i)||0)+1;zahl.set(i,n);
-   const plan=/savings plan|sparplan/i.test(voll),zins=/^(Zinsen|Bonus|Interest|Reward)/i.test(a.typ),name=plan?"ETF-Sparplan":zins?"Zinsen & Bonus":voll.replace(/\s*\([^()]*\)\s*$/,"").replace(/^(?:Incoming transfer from|Outgoing transfer (?:for|to)|Eingehende Überweisung von|Ausgehende Überweisung an)\s+/i,"").replace(/,\s*exchange rate:.*$/i,"").replace(/\b[A-Z]{2}\d{2}[A-Z0-9]{8,}\b/g,"");
-   ums.push({id:wert(`TR|${i}|${n}`),d:a.d,b,name:sauber(name)||a.typ||"Ohne Text",zweck:"",fest:plan&&b<0?"ETF-Sparplan":zins&&b>0?"Zinsen & Bonus":""})}}
+   const plan=/savings plan|sparplan/i.test(voll),zins=/^(Zinsen|Bonus|Interest|Reward)/i.test(a.typ),name=plan?"Wertpapiere & ETF":zins?"Zinsen & Kapitalerträge":voll.replace(/\s*\([^()]*\)\s*$/,"").replace(/^(?:Incoming transfer from|Outgoing transfer (?:for|to)|Eingehende Überweisung von|Ausgehende Überweisung an)\s+/i,"").replace(/,\s*exchange rate:.*$/i,"").replace(/\b[A-Z]{2}\d{2}[A-Z0-9]{8,}\b/g,"");
+   ums.push({id:wert(`TR|${i}|${n}`),d:a.d,b,name:sauber(name)||a.typ||"Ohne Text",zweck:"",fest:plan&&b<0?"Wertpapiere & ETF":zins&&b>0?"Zinsen & Kapitalerträge":""})}}
  if(saldo!==end||sEin!==ein||sAus!==aus)throw new Fehler("Anfangssaldo, Umsätze und Endsaldo passen nicht zusammen. Es wurde nichts übernommen.");
  const y1=Z0.find(z=>/TRADE REPUBLIC BANK/i.test(z.s))?.y??1e9,inh=[];for(const z of zeilen(S[0].filter(t=>t.x<300&&t.y<y1-2))){if(/\d/.test(z.s))break;inh.push(...z.s.split(/\s+und\s+|\s*&\s*/))}
  return{konto:"Trade Republic",von,bis,inhaber:inh.map(t=>t.trim()).filter(Boolean),ums};
@@ -97,7 +97,7 @@ function liesSc(seiten){
  const zahl=new Map(),ums=g.R.map(({d,v,b,art,det})=>{const i=[d,v,b,art,det].join("|"),n=(zahl.get(i)||0)+1;zahl.set(i,n);
   const kauf=/^(?:Kauf|Sparplan)/i.test(art),verk=/^Verkauf/i.test(art),steuer=/steuer|solidaritätszuschlag/i.test(art),zins=/zins|dividende|ausschüttung/i.test(art),fonds=det.replace(/^[\d.,]+ ?Stk\.?\s*/,"").replace(ISIN,"").trim();
   return{id:wert(`SC|${i}|${n}`),d,b,name:sauber(kauf||verk?`${kauf?"Kauf":"Verkauf"} ${fonds||"Wertpapier"}`:steuer?"Steuer auf Kapitalerträge":zins?`${art.replace(/^Erhaltene /,"")} Scalable`:art)||"Ohne Text",zweck:"",
-   fest:kauf&&b<0||verk&&b>0?"ETF-Sparplan":steuer||zins&&b>0?"Zinsen & Bonus":"",pruef:verk?"Verkauf, zieht den Betrag beim Sparen ab":"",karte:/gebühr/i.test(art)?"geb":"",eigen:/^(?:Überweisung|Lastschrift|Neue Einzahlung|Einzahlung|Abhebung|Auszahlung)\b/i.test(art)}});
+   fest:kauf&&b<0||verk&&b>0?"Wertpapiere & ETF":steuer||zins&&b>0?"Zinsen & Kapitalerträge":"",pruef:verk?"Verkauf, zieht den Betrag beim Sparen ab":"",karte:/gebühr/i.test(art)?"geb":"",eigen:/^(?:Überweisung|Lastschrift|Neue Einzahlung|Einzahlung|Abhebung|Auszahlung)\b/i.test(art)}});
  return{konto:SCALABLE,von:g.von,bis:g.bis,inhaber:[],ums,warn:g.diff?"Der Kontostand geht nicht ganz auf. Vergleiche die Liste bitte mit deinem Auszug.":""};
 }
 /* Überschrift statt Bankname: der Name einer anderen Bank kann auch in einem Umsatz stehen */
@@ -123,13 +123,13 @@ function liesPaypal(t){
 }
 /* Namensvergleich */
 const FUELL=new Set("und gmbh mbh der die das von vom fur bei ihr ihre visa debit debitk debitkartenumsatz zahl system ecom eur www com deutschland niederlassung europe sarl cie sca kundennummer rechnung bit".split(" "));
-const norm=t=>String(t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/ß/g,"ss").replace(/(\w) (ffi|ffl|fft|fl|fi|ff|ft|tt) (?=\w)/g,"$1$2");
+const norm=KERN.norm;
 const worte=t=>new Set(norm(t).split(/[^a-z0-9]+/).filter(w=>w.length>2&&!/\d{3}/.test(w)&&!/^\d+$/.test(w)&&!(w.length>7&&/\d/.test(w))&&!FUELL.has(w)));
 const schnitt=(a,b)=>{let n=0;for(const w of a)if(b.has(w))n++;return n};
 const KARTE=/visa debit|debitk\.|zahl\.system/i;
 const text=u=>{const z=KARTE.test(u.zweck)?"":u.zweck.split(" ").filter(w=>!/\d(?:[.,-]?\d){3}|\d,\d\d/.test(w)&&!(w.length>7&&/\d/.test(w)&&/[A-Z]/.test(w))).join(" ");return sauber(`${u.name} ${z}`).slice(0,90).trim()};
 /* allgemeine Muster, falls es noch keine passende frühere Buchung gibt */
-const MUSTER=[[1,/\b(gehalt|lohn|bezuge|entgelt)/,"Gehalt"],[1,/\bzinsen\b/,"Zinsen & Bonus"],[1,/\bfinanzamt|steuererstattung/,"Steuererstattung"],[-1,/\b(rewe|edeka|aldi|lidl|penny|netto|kaufland|supermarkt)/,"Supermarkt"],[-1,/back(erei|haus|stube)|\bbacker/,"Bäcker"],[-1,/\b(rossmann|drogerie)/,"Drogerie"],[-1,/apotheke|\bpraxis\b|zahnarzt/,"Arzt & Apotheke"],[-1,/restaurant|\bcafe\b|pizzeria|gasthaus/,"Restaurant & Café"],[-1,/parkhaus|parken|parkplatz/,"Parken"],[-1,/rundfunk/,"Internet & Rundfunk"]];
+const MUSTER=[[1,/\b(gehalt|lohn|bezuge|entgelt)/,"Gehalt"],[1,/\bzinsen\b/,"Zinsen & Kapitalerträge"],[1,/\bfinanzamt|steuererstattung/,"Steuererstattung"],...KERN.HAENDLER.map(([re,u])=>[-1,re,u])];
 const ONLINE=/\b(amazon|amzn|ebay|aliexpress|temu)/,KARTENBANK=/\b(easybank|bawag|barclays|barclaycard)\b/,BANK=/bank|sparkasse|\bvr\b/;
 
 /* Teile von l, deren Beträge zusammen z ergeben (2 bis 4 Stück) */
@@ -174,8 +174,8 @@ function ordne(aus,bs,einst,konto){
   if(e.u.karte==="geb"&&konto!==SCALABLE)e.hin="Gebühr oder Zinsen der Karte";
   else if(e.u.fest&&T.U.has(e.u.fest)){u=e.u.fest;ok=!e.u.pruef;e.hin=e.u.pruef||""}
   else if(ONLINE.test(na)||v?.r.x.u==="Online-Einkauf")e.hin="Online-Kauf, bitte einsortieren";
-  else if(v){u=v.r.x.u;ok=v.klar&&eindeutig(e,v.r)&&!["Reisen","Bargeld","Auslagen"].includes(T.U.get(u).h);if(schnitt(v.r.w,e.w)===v.r.w.size&&!/ (?:fl|fi|ff|ft|tt) /.test(v.r.x.t))t=v.r.x.t}
-  else{const m=MUSTER.find(([s,re,k])=>s===Math.sign(e.b)&&re.test(na+" "+nz)&&T.U.has(k));if(m){u=m[2];ok=true}}
+  else if(v){u=v.r.x.u;ok=v.klar&&eindeutig(e,v.r)&&u!=="Barauszahlung"&&!["Reisen","Auslagen"].includes(T.U.get(u).h);if(schnitt(v.r.w,e.w)===v.r.w.size&&!/ (?:fl|fi|ff|ft|tt) /.test(v.r.x.t))t=v.r.x.t}
+  else{const m=MUSTER.find(([s,re,k])=>s===Math.sign(e.b)&&re.test(na+" "+nz)&&T.U.has(k));if(m){u=m[2];/* ein Wort nur im Verwendungszweck, etwa „Strom“ an eine Person, ist nur ein Vorschlag */ok=T.U.get(u).h!=="Reisen"&&(m[0]>0||m[1].test(na))}}
   e.t=t;setze(e,u,ok,T,einst,konto);
   const um=h=>{e.art="umbuchung";e.hin=h;e.t=e.x.t=text(e.u)||"Ohne Text";setze(e,"Offen",false,T,einst,konto)};
   const nw=worte(e.u.name),paypal=konto!=="PayPal"&&/\bpaypal\b/.test(na);

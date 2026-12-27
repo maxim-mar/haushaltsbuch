@@ -3,29 +3,50 @@ const KERN=(()=>{
 "use strict";
 /* Name, Farbe, Symbol, Unterkategorien, Art. Schlüssel einer Unterkategorie ist ihr erster Name, Umbenennen ändert nur die Anzeige. */
 const GRUND=[
-["Essen & Trinken","essen","besteck",["Supermarkt","Bäcker","Kantine","Restaurant & Café"]],
-["Wohnen","wohnen","haus",["Kreditzinsen","Energie","Wasser & Abgaben","Internet & Rundfunk","Hausversicherung","Einrichtung & Garten","Sonstige Hauskosten"]],
-["Versicherungen","vers","schild",["PKV","Berufsunfähigkeit","Sonstige"]],
-["Gesundheit & Pflege","ges","herz",["Arzt & Apotheke","Drogerie","Friseur & Pflege"]],
-["Reisen","reisen","flug",["Sonstige Reisen"]],
-["Freizeit","frei","ball",["Sport","Events & Spiele","Bildung & Bücher"]],
-["Shopping","shop","tasche",["Elektronik & Foto","Kleidung","Geschenke","Online-Einkauf"]],
-["Abos & Handy","abo","handy",["Streaming & Apps","Handy"]],
-["Mobilität","mob","auto",["Tanken","Parken","Bahn","Auto"]],
-["Bargeld","bar","schein",["Nicht zugeordnet"]],
+["Lebenshaltung","essen","korb",["Lebensmittel & Getränke","Bäcker","Kantine","Drogerie","Haushaltsbedarf","Internet & Rundfunk","Handy","Haustier"]],
+["Wohnen","wohnen","haus",["Kreditzinsen","Miete & Wohngeld","Strom","Gas & Heizung","Wasser & Abgaben","Möbel & Haushaltsgeräte","Heimwerken & Garten","Wartung & Reparatur","Haushaltshilfe","Sonstige Hauskosten"]],
+["Mobilität","mob","auto",["Tanken & Laden","Kfz-Versicherung","Kfz-Kredit & Leasing","Werkstatt & Kfz-Kosten","Parken","Bahn & ÖPNV","Taxi & Sharing","Fahrrad"]],
+["Versicherung","vers","schild",["Krankenversicherung","Krankenzusatz","Berufsunfähigkeit","Wohngebäude","Hausrat","Haftpflicht","Rechtsschutz","Unfall","Sonstige Versicherung"]],
+["Gesundheit & Wellness","ges","herz",["Arzt & Krankenhaus","Apotheke & Arznei","Friseur & Kosmetik","Wellness & Massage"]],
+["Freizeit & Soziales","frei","glas",["Restaurant & Café","Sport & Fitness","Events & Ausflüge","Hobby & Foto","Bildung & Kurse","Geschenke","Spenden"]],
+["Shopping & Unterhaltung","shop","tasche",["Bekleidung & Schuhe","Schmuck & Accessoires","Elektronik","Apps & Software","TV, Video & Musik","Spiele","Bücher & Zeitschriften","Bürobedarf","Online-Einkauf"]],
+["Reisen","reisen","flug",["Flug & Transport","Hotel & Unterkunft","Pauschalreise","Essen auf Reisen","Aktivitäten & Eintritt","Einkäufe auf Reisen","Anteile Mitreisender","Sonstige Reisekosten"]],
+["Bank & Gebühren","bar","bank",["Barauszahlung","Bankgebühren","Ämter & Bußgelder"]],
 ["Auslagen","ausl","tausch",["Dienstreisen","Eltern","Freunde & Familie"]],
 ["Unklar","unk","frage",["Offen"]],
-["Einnahmen","ein","eingang",["Gehalt","Steuererstattung","Zinsen & Bonus","Verkäufe","Sonstiger Eingang"],"ein"],
-["Sparen","spar","spar",["ETF-Sparplan","Kredittilgung"],"spar"]];
+["Einnahmen","ein","eingang",["Gehalt","Steuererstattung","Zinsen & Kapitalerträge","Verkäufe","Staatliche Leistungen","Mieteinnahmen","Geldgeschenke","Sonstiger Eingang"],"ein"],
+["Sparen","spar","spar",["Wertpapiere & ETF","Kredittilgung","Tagesgeld & Festgeld","Altersvorsorge","Bausparen"],"spar"]];
+/* Stufe 1 -> 2: alte Gruppen und Unterkategorien. Die erste neue gilt, die weiteren nur, wenn ein Händlermuster dafür spricht */
+const GRUPPE_ALT={"Essen & Trinken":"Lebenshaltung",Versicherungen:"Versicherung","Gesundheit & Pflege":"Gesundheit & Wellness",Freizeit:"Freizeit & Soziales",Shopping:"Shopping & Unterhaltung","Abos & Handy":"Shopping & Unterhaltung",Bargeld:"Bank & Gebühren"};
+const REISEN=["Sonstige Reisekosten","Flug & Transport","Hotel & Unterkunft","Essen auf Reisen","Aktivitäten & Eintritt","Einkäufe auf Reisen"];
+const ALT={Supermarkt:["Lebensmittel & Getränke"],Energie:["Strom","Gas & Heizung"],Hausversicherung:["Wohngebäude","Hausrat","Haftpflicht"],"Einrichtung & Garten":["Möbel & Haushaltsgeräte","Heimwerken & Garten"],PKV:["Krankenversicherung"],Sonstige:["Sonstige Versicherung","Krankenzusatz","Haftpflicht","Rechtsschutz","Unfall","Kfz-Versicherung"],
+ "Arzt & Apotheke":["Arzt & Krankenhaus","Apotheke & Arznei"],"Friseur & Pflege":["Friseur & Kosmetik","Wellness & Massage"],"Sonstige Reisen":REISEN,Sport:["Sport & Fitness"],"Events & Spiele":["Events & Ausflüge","Spiele"],"Bildung & Bücher":["Bildung & Kurse","Bücher & Zeitschriften"],"Elektronik & Foto":["Elektronik","Hobby & Foto"],Kleidung:["Bekleidung & Schuhe"],
+ "Streaming & Apps":["Apps & Software","TV, Video & Musik"],Tanken:["Tanken & Laden"],Bahn:["Bahn & ÖPNV"],Auto:["Werkstatt & Kfz-Kosten","Kfz-Versicherung","Kfz-Kredit & Leasing"],"Nicht zugeordnet":["Barauszahlung"],"Zinsen & Bonus":["Zinsen & Kapitalerträge"],"ETF-Sparplan":["Wertpapiere & ETF"]};
+/* Allgemein bekannte Händler und Wörter, auf norm(text). Der erste Treffer gilt. Auch für neue Kontoauszüge */
+const HAENDLER=[
+[/zahnzusatz|krankenzusatz|auslandsreisekranken|ausl\.? ?kv/,"Krankenzusatz"],[/hausr(at|\b)/,"Hausrat"],[/haftpflicht/,"Haftpflicht"],[/rechtsschutz/,"Rechtsschutz"],[/unfallvers/,"Unfall"],[/kfz-?vers|autovers/,"Kfz-Versicherung"],[/wohngeb(au|aeu)de/,"Wohngebäude"],[/berufsunf/,"Berufsunfähigkeit"],[/krankenvers/,"Krankenversicherung"],
+[/\b(netflix|spotify|disney|dazn|rtl|sky|wow|paramount|deezer|apple music|youtube|joyn|audible|waipu|zattoo)\b/,"TV, Video & Musik"],[/\b(playstation|nintendo|steam|steampowered|xbox|epic games|gamestop)\b/,"Spiele"],[/\b(github|google|apple|itunes|icloud|microsoft|adobe|dropbox|surfshark|nordvpn|openai|anthropic)\b/,"Apps & Software"],
+[/\b(about you|zalando|snocks|c&a|peek|uniqlo|asos|deichmann|primark|esprit|breuninger|bonprix|tk maxx|zara)\b|\bh ?& ?m\b/,"Bekleidung & Schuhe"],[/\b(media ?markt|saturn|mms e-commerce|cyberport|notebooksbilliger|alternate|conrad electronic)\b/,"Elektronik"],[/\bfoto|calumet|\bkamera/,"Hobby & Foto"],
+[/\b(bauhaus|obi|hornbach|toom|hagebau\w*|dehner|raiffeisenmarkt)\b|baumarkt|garten-?center/,"Heimwerken & Garten"],[/\b(ikea|xxxlutz|hoffner|segmuller|poco|jysk|westwing|s(o|oe)strene)\b|\bmobel/,"Möbel & Haushaltsgeräte"],[/\b(thalia|hugendubel|osiander)\b|buchhand|bucher(ei)?\b|zeitung/,"Bücher & Zeitschriften"],
+[/apotheke|docmorris/,"Apotheke & Arznei"],[/\bpraxis\b|zahnarzt|\barzt|krankenhaus|\bklinik/,"Arzt & Krankenhaus"],[/friseur|coiffeur|\bbarber|kosmetik|\b(douglas|rituals)\b/,"Friseur & Kosmetik"],[/massage|\btherme|\bsauna/,"Wellness & Massage"],
+[/\b(rossmann|drogerie)/,"Drogerie"],[/\b(fressnapf|zooplus|futterhaus)\b/,"Haustier"],[/\b(rewe|edeka|aldi|lidl|penny|netto|kaufland|tegut|supermarkt)\b/,"Lebensmittel & Getränke"],[/back(erei|haus|stube|werk)|baecker|\bbacker/,"Bäcker"],
+[/\b(aral|shell|esso|totalenergies|tankstelle|ionity)\b/,"Tanken & Laden"],[/parkhaus|\bparken|parkplatz/,"Parken"],[/deutsche bahn|\bdb vertrieb|\bbahnhof|flixbus|verkehrsverbund|\b(rmv|bvg|mvg|hvv)\b/,"Bahn & ÖPNV"],[/\btaxi\b|\buber (trip|bv)|nextbike/,"Taxi & Sharing"],[/fahrrad/,"Fahrrad"],
+[/fitness|\b(decathlon|fitx|mcfit|urban sports)\b/,"Sport & Fitness"],[/eventim|cinestar|cinemaxx|\bkino\b/,"Events & Ausflüge"],[/\b(lufthansa|ryanair|eurowings|easyjet|condor)\b|\bairlines?\b/,"Flug & Transport"],[/\bhotel|\bbooking\.com|\bairbnb|\bhostel/,"Hotel & Unterkunft"],
+[/restaurant|\bcafe\b|pizzeria|gasthaus|lieferando|\b(mcdonalds?|burger king)\b/,"Restaurant & Café"],[/\b(tibber|ostrom)\b|\bstrom\b/,"Strom"],[/\b(erd)?gas\b|fernwarme|\bheizol/,"Gas & Heizung"],[/rundfunk/,"Internet & Rundfunk"]];
+const UNTERWEGS=[[/hotel|booking|airbnb|hostel|resort|expedia|\binn\b/,"Hotel & Unterkunft"],[/airlines?|lufthansa|ryanair|eurowings|easyjet|condor|\bflug|scoot|mietwagen|\btaxi|\buber\b|\bbahn|parken|\b(sixt|europcar|hertz|aral|shell|esso)\b/,"Flug & Transport"],[/museum|ticket|\bspa\b|\btour|eintritt/,"Aktivitäten & Eintritt"],
+[/coffee|caff?e|kaffee|restaurant|ristorante|\bbar\b|wirtshaus|gasthaus|sushi|pizz|gelato|helado|panader|baecker|backer/,"Essen auf Reisen"],[/\b(lidl|aldi|rewe|edeka|mercadona|delhaize|7-eleven)\b|supermer|duty free|\bshop\b/,"Einkäufe auf Reisen"]];
 /* wählbar für Gruppen; Pfade der Symbole stehen in ui.js, Farben in index.html */
 const FARBEN={essen:"Grün",lim:"Limette",abo:"Gelb",frei:"Orange",shop:"Koralle",rot:"Rot",ges:"Pink",beere:"Beere",wohnen:"Violett",vers:"Blau",reisen:"Hellblau",bar:"Türkis",mob:"Schiefer",ausl:"Sand"};
-const SYMBOLE={besteck:"Besteck",korb:"Einkaufswagen",brot:"Brot",cafe:"Tasse",haus:"Haus",werkzeug:"Werkzeug",pflanze:"Pflanze",schild:"Schild",herz:"Herz",kind:"Kind",pfote:"Haustier",flug:"Reise",auto:"Auto",rad:"Fahrrad",ball:"Sport",kamera:"Kamera",musik:"Musik",buch:"Buch",tasche:"Tasche",geschenk:"Geschenk",handy:"Handy",schein:"Geld",tausch:"Tausch",stern:"Stern"};
+const SYMBOLE={besteck:"Besteck",korb:"Einkaufswagen",brot:"Brot",cafe:"Tasse",haus:"Haus",werkzeug:"Werkzeug",pflanze:"Pflanze",schild:"Schild",herz:"Herz",kind:"Kind",pfote:"Haustier",flug:"Reise",auto:"Auto",rad:"Fahrrad",ball:"Sport",kamera:"Kamera",musik:"Musik",buch:"Buch",tasche:"Tasche",geschenk:"Geschenk",handy:"Handy",schein:"Geld",tausch:"Tausch",stern:"Stern",glas:"Glas",bank:"Bank"};
 /* Gehalt trägt die Sparquoten, Offen die Prüfliste */
 const FEST=new Set(["Gehalt","Offen"]),SCHNELLMAX=7;
-const EINST0={auszug:{},neu:[],gruppen:[],ort:{},folge:{},aussehen:{},schnell:["Kantine","Bäcker","Supermarkt","Restaurant & Café","Drogerie","Parken","Geschenke"],namen:{},aus:[],konten:["Bar","Karte","Giro"],anteile:[],sich:"",sichOrt:"",stand:""};
+const EINST0={auszug:{},neu:[],gruppen:[],ort:{},folge:{},aussehen:{},stufe:2,schnell:["Kantine","Bäcker","Lebensmittel & Getränke","Restaurant & Café","Drogerie","Parken","Geschenke"],namen:{},aus:[],konten:["Bar","Karte","Giro"],anteile:[],sich:"",sichOrt:"",stand:""};
 const FORMAT="haushaltsbuch",VERSION=1;
 class Fehler extends Error{}
 const sum=l=>l.reduce((a,x)=>a+x,0),kopie=x=>JSON.parse(JSON.stringify(x));
+
+const norm=t=>String(t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/ß/g,"ss").replace(/(\w) (ffi|ffl|fft|fl|fi|ff|ft|tt) (?=\w)/g,"$1$2");
+const passt=(l,t,nur)=>l.find(([re,u])=>(!nur||nur.includes(u))&&re.test(t))?.[1];
 
 const nachFolge=(l,f=[])=>[...f.filter((x,i)=>l.includes(x)&&f.indexOf(x)===i),...l.filter(x=>!f.includes(x))];
 /* Grundbestand plus eigene Gruppen, Umzüge, Reihenfolge und Aussehen */
@@ -66,6 +87,30 @@ function loesche(einst,bs,k){const T=baum(einst),e=ganz(einst),x=T.U.get(k)||mus
 /* auch für Kategorien, die (noch) nicht bekannt sind, z. B. weil ein anderes Gerät sie gerade angelegt hat */
 const unter=(B,u)=>B.U.get(u)||{u,h:"Unklar",name:u,art:"aus"};
 
+/* Alter Stand (stufe unter 2) auf den neuen Baum: Einstellungen und Buchungen. Eigene Kategorien unter Reisen waren einzelne Reisen und werden zu Tags.
+   Beträge, Datum, Anteil und Art bleiben unberührt, ein zweiter Lauf ändert nichts */
+function hebe(einst,bs){const e={...ganz(einst),stufe:einst.stufe||1};if(e.stufe>=2)return{einst:e,buchungen:bs};
+ const G=h=>GRUPPE_ALT[h]||h,V=u=>ALT[u]?.[0]||u,ort=new Map(GRUND.flatMap(([h,,,us,art="aus"])=>us.map(u=>[u,{h,art}]))),artVon=h=>GRUND.find(g=>g[0]===h)?.[4]||"aus",paar=(o,k,v)=>{const n={};for(const x in o)if(!(k(x)in n))n[k(x)]=v(o[x]);return n};
+ const reise=new Map(e.neu.filter(n=>n.h==="Reisen"&&!ort.has(n.u)).map(n=>[n.u,tags([e.namen[n.u]||n.u])]));
+ const umzug=paar(e.ort,V,G),neu=[];for(const n of e.neu){if(reise.has(n.u))continue;const h=G(n.h),fest=ort.get(n.u);if(!fest)neu.push({u:n.u,h});else if(fest.h!==h)umzug[n.u]=h}
+ for(const[u,h]of Object.entries(umzug)){const z=ort.get(u);if(!z||z.h===h||z.art!==artVon(h))delete umzug[u]}
+ const weg=u=>!reise.has(u),liste=l=>[...new Set(l.filter(weg).map(V))],namen={};
+ for(const[k,n]of Object.entries(e.namen)){const z=V(G(k));if(weg(k)&&!(z in namen)&&![...ort.keys()].some(u=>u!==z&&u.toLowerCase()===n.toLowerCase()))namen[z]=n}
+ const folge={};for(const[k,l]of Object.entries(e.folge)){const z=k==="*"?k:G(k);folge[z]??=[...new Set(l.filter(weg).map(u=>k==="*"?G(u):V(u)))]}
+ const x={...e,stufe:2,neu,namen,ort:umzug,folge,aussehen:paar(e.aussehen,G,a=>a),aus:liste(e.aus),schnell:liste(e.schnell)};
+ return{einst:x,buchungen:bs.map(b=>{const t=norm(b.t),r=reise.get(b.u);if(r)return{...b,u:passt(UNTERWEGS,t)||(b.g<0?"Anteile Mitreisender":REISEN[0]),tags:tags([...(b.tags||[]),...r])};const z=ALT[b.u];return z?{...b,u:z.length>1&&passt(z===REISEN?UNTERWEGS:HAENDLER,t,z)||z[0]}:b})}}
+/* Tags: freie Stichworte, z. B. für eine Reise */
+const tags=l=>{const r=[];for(const x of Array.isArray(l)?l:[]){const t=sauber(typeof x==="string"?x:"").replace(/^#+\s*/,"").slice(0,30).trim();if(t&&!r.some(y=>y.toLowerCase()===t.toLowerCase()))r.push(t)}return r.slice(0,8)};
+/* je Tag: Anzahl, Ausgaben, Zeitraum und Aufteilung; neueste zuerst */
+function tagliste(B,bs){const m=new Map();for(const x of bs)for(const t of x.tags||[]){const z=m.get(t)||{t,n:0,s:0,von:x.d,bis:x.d,u:{}};z.n++;if(x.d<z.von)z.von=x.d;if(x.d>z.bis)z.bis=x.d;if(unter(B,x.u).art==="aus"){const v=mein(x);z.s+=v;z.u[x.u]=(z.u[x.u]||0)+v}m.set(t,z)}return[...m.values()].sort((a,b)=>a.bis<b.bis?1:a.bis>b.bis?-1:a.t<b.t?-1:1)}
+/* Tag umbenennen (nach leer: entfernen); Paare zum Schreiben */
+const tagAendern=(bs,von,nach)=>bs.filter(x=>x.tags?.includes(von)).map(x=>[x,{...x,tags:tags(x.tags.flatMap(t=>t===von?nach?[nach]:[]:[t]))}]);
+/* Zuordnungsdatei: {Kennung: [bisher, neu]}. Ändert nur Buchungen, die noch in der erwarteten Kategorie stehen */
+const ZUORD="haushaltsbuch-zuordnung";
+function liesZuordnung(text){let j;try{j=JSON.parse(text)}catch{return null}if(j?.format!==ZUORD)return null;
+ const l=j.z&&typeof j.z==="object"&&!Array.isArray(j.z)?Object.entries(j.z):[];if(!l.length||!l.every(([,p])=>Array.isArray(p)&&p.length===2&&p.every(u=>typeof u==="string")))throw new Fehler("Die Zuordnungsdatei ist beschädigt.");return new Map(l)}
+const ordneZu=(B,bs,z)=>bs.filter(x=>{const p=z.get(x.id);return p&&p[0]===x.u&&p[1]!==x.u&&B.U.get(p[1])?.art===unter(B,x.u).art}).map(x=>[x,{...x,u:z.get(x.id)[1]}]);
+
 /* halbe Werte zur geraden Zahl, wie in Python */
 const teil=(g,q)=>{const p=g*q,r=Math.floor(p/100),z=p-r*100;return r+(z>50||(z===50&&r%2!==0)?1:0)};
 const mein=x=>x.q===100?x.g:teil(x.g,x.q);
@@ -85,7 +130,7 @@ const sauber=t=>String(t).replace(/\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}(?:\s?[
 
 /* immer alle Felder, damit beim Zusammenführen in der Datenbank nichts Altes stehen bleibt */
 function buchung(x){
- const b={id:String(x.id||""),d:String(x.d||""),t:sauber(x.t||"").slice(0,200),u:String(x.u||""),g:x.g,q:x.q??100,k:String(x.k||""),n:sauber(x.n||"").slice(0,200),o:!!x.o,hand:!!x.hand,a:String(x.a||"")};
+ const b={id:String(x.id||""),d:String(x.d||""),t:sauber(x.t||"").slice(0,200),u:String(x.u||""),g:x.g,q:x.q??100,k:String(x.k||""),n:sauber(x.n||"").slice(0,200),o:!!x.o,hand:!!x.hand,a:String(x.a||""),tags:tags(x.tags)};
  if(!/^[\w-]{4,40}$/.test(b.id))throw new Fehler("Buchung ohne gültige Kennung");
  if(!istTag(b.d))throw new Fehler(`Ungültiges Datum: ${b.d}`);
  if(!Number.isSafeInteger(b.g))throw new Fehler(`Ungültiger Betrag am ${b.d}`);
@@ -93,7 +138,7 @@ function buchung(x){
  if(!b.u)throw new Fehler(`Buchung ohne Kategorie am ${b.d}`);
  return b;
 }
-const gleich=(a,b)=>["d","t","u","g","q","k","n","o","hand"].every(f=>a[f]===b[f]);
+const gleich=(a,b)=>["d","t","u","g","q","k","n","o","hand"].every(f=>a[f]===b[f])&&(a.tags||[]).join("\n")===(b.tags||[]).join("\n");
 
 /* p: "2026" oder "2026-11" */
 const imZeitraum=(bs,p)=>bs.filter(x=>x.d.startsWith(p));
@@ -130,12 +175,12 @@ function lies(text){
  let j;try{j=JSON.parse(text)}catch{throw new Fehler("Das ist keine Sicherungsdatei dieser App.")}
  if(j?.format!==FORMAT||!Array.isArray(j.buchungen))throw new Fehler("Das ist keine Sicherungsdatei dieser App.");
  if(j.version!==VERSION)throw new Fehler("Diese Datei stammt aus einer anderen Version der App.");
- const e={...kopie(EINST0),...(j.einst||{})},ob=x=>x&&typeof x==="object"&&!Array.isArray(x),txt=l=>Array.isArray(l)&&l.every(x=>typeof x==="string");
- if(![e.gruppen,e.aus,e.schnell,e.konten].every(txt)||![e.ort,e.folge,e.aussehen,e.namen,e.auszug].every(ob)||!Object.values(e.auszug).every(x=>typeof x==="string")||!Object.values(e.folge).every(txt)||!Object.values(e.namen).every(x=>typeof x==="string")||!Array.isArray(e.anteile)||!Array.isArray(e.neu)||!e.neu.every(n=>typeof n?.u==="string"&&(GRUND.some(g=>g[0]===n.h)||e.gruppen.includes(n.h))))throw new Fehler("Die Einstellungen in der Datei sind beschädigt.");
- const B=baum(e),bs=j.buchungen.map(buchung),ids=new Set(bs.map(x=>x.id));
+ const e={...kopie(EINST0),stufe:1,...(j.einst||{})},ob=x=>x&&typeof x==="object"&&!Array.isArray(x),txt=l=>Array.isArray(l)&&l.every(x=>typeof x==="string");
+ if(![e.gruppen,e.aus,e.schnell,e.konten].every(txt)||![e.ort,e.folge,e.aussehen,e.namen,e.auszug].every(ob)||!Object.values(e.auszug).every(x=>typeof x==="string")||!Object.values(e.folge).every(txt)||!Object.values(e.namen).every(x=>typeof x==="string")||!Array.isArray(e.anteile)||!Array.isArray(e.neu)||!e.neu.every(n=>typeof n?.u==="string"&&(GRUND.some(g=>g[0]===n.h)||GRUPPE_ALT[n.h]||e.gruppen.includes(n.h))))throw new Fehler("Die Einstellungen in der Datei sind beschädigt.");
+ const H=hebe(e,j.buchungen.map(buchung)),B=baum(H.einst),bs=H.buchungen,ids=new Set(bs.map(x=>x.id));
  if(ids.size!==bs.length)throw new Fehler("Die Datei enthält doppelte Kennungen.");
  const x=bs.find(x=>!B.U.has(x.u));if(x)throw new Fehler(`Unbekannte Kategorie in der Datei: ${x.u}`);
- return{einst:e,buchungen:bs,erstellt:String(j.erstellt||"")};
+ return{einst:H.einst,buchungen:bs,erstellt:String(j.erstellt||"")};
 }
 /* Änderungen als Paare [alt|null, neu|null] */
 function vergleiche(ist,datei){const a=new Map(ist.map(x=>[x.id,x])),neu=[],anders=[],gl=[];for(const x of datei){const y=a.get(x.id);if(!y)neu.push([null,x]);else{gleich(x,y)?gl.push(x):anders.push([y,x]);a.delete(x.id)}}return{neu,anders,gleich:gl.length,nurApp:[...a.values()].map(y=>[y,null])}}
@@ -147,6 +192,6 @@ function vereinige(ist,neu){const e=ganz(ist),leer=!e.neu.length&&!e.gruppen.len
  for(const n of neu.neu)if(!e.neu.some(x=>x.u===n.u)){e.neu.push(n);if(neu.namen[n.u])e.namen[n.u]=neu.namen[n.u]}
  for(const h of neu.gruppen)if(!e.gruppen.includes(h)&&(leer||e.neu.some(n=>n.h===h))){e.gruppen.push(h);if(neu.aussehen[h])e.aussehen[h]=neu.aussehen[h];if(neu.namen[h])e.namen[h]=neu.namen[h]}
  for(const k of neu.konten)if(!e.konten.includes(k))e.konten.push(k);if(!e.anteile.length)e.anteile=neu.anteile;e.auszug={...neu.auszug,...e.auszug};return e}
-return{GRUND,EINST0,FARBEN,SYMBOLE,SCHNELLMAX,legeAn,legeGruppe,benenne,verschiebe,sortiere,fuehreZusammen,loesche,Fehler,sum,kopie,baum,unter,teil,mein,betrag,anteil,neueId,istTag,tag,tageSeit,sauber,buchung,gleich,imZeitraum,periode,kurzstand,fluss,packe,lies,vergleiche,flicken,vereinige};
+return{GRUND,HAENDLER,norm,passt,hebe,tags,tagliste,tagAendern,liesZuordnung,ordneZu,EINST0,FARBEN,SYMBOLE,SCHNELLMAX,legeAn,legeGruppe,benenne,verschiebe,sortiere,fuehreZusammen,loesche,Fehler,sum,kopie,baum,unter,teil,mein,betrag,anteil,neueId,istTag,tag,tageSeit,sauber,buchung,gleich,imZeitraum,periode,kurzstand,fluss,packe,lies,vergleiche,flicken,vereinige};
 })();
 if(typeof module!=="undefined")module.exports=KERN;
