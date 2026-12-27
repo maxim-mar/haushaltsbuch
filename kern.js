@@ -1,0 +1,152 @@
+/* Rechenkern ohne Oberfläche: Kategorien, Beträge (Tausendstel Euro), Auswertung, Sicherungsdatei. Läuft im Browser und in Node. */
+const KERN=(()=>{
+"use strict";
+/* Name, Farbe, Symbol, Unterkategorien, Art. Schlüssel einer Unterkategorie ist ihr erster Name, Umbenennen ändert nur die Anzeige. */
+const GRUND=[
+["Essen & Trinken","essen","besteck",["Supermarkt","Bäcker","Kantine","Restaurant & Café"]],
+["Wohnen","wohnen","haus",["Kreditzinsen","Energie","Wasser & Abgaben","Internet & Rundfunk","Hausversicherung","Einrichtung & Garten","Sonstige Hauskosten"]],
+["Versicherungen","vers","schild",["PKV","Berufsunfähigkeit","Sonstige"]],
+["Gesundheit & Pflege","ges","herz",["Arzt & Apotheke","Drogerie","Friseur & Pflege"]],
+["Reisen","reisen","flug",["Sonstige Reisen"]],
+["Freizeit","frei","ball",["Sport","Events & Spiele","Bildung & Bücher"]],
+["Shopping","shop","tasche",["Elektronik & Foto","Kleidung","Geschenke","Online-Einkauf"]],
+["Abos & Handy","abo","handy",["Streaming & Apps","Handy"]],
+["Mobilität","mob","auto",["Tanken","Parken","Bahn","Auto"]],
+["Bargeld","bar","schein",["Nicht zugeordnet"]],
+["Auslagen","ausl","tausch",["Dienstreisen","Eltern","Freunde & Familie"]],
+["Unklar","unk","frage",["Offen"]],
+["Einnahmen","ein","eingang",["Gehalt","Steuererstattung","Zinsen & Bonus","Verkäufe","Sonstiger Eingang"],"ein"],
+["Sparen","spar","spar",["ETF-Sparplan","Kredittilgung"],"spar"]];
+/* wählbar für Gruppen; Pfade der Symbole stehen in ui.js, Farben in index.html */
+const FARBEN={essen:"Grün",lim:"Limette",abo:"Gelb",frei:"Orange",shop:"Koralle",rot:"Rot",ges:"Pink",beere:"Beere",wohnen:"Violett",vers:"Blau",reisen:"Hellblau",bar:"Türkis",mob:"Schiefer",ausl:"Sand"};
+const SYMBOLE={besteck:"Besteck",korb:"Einkaufswagen",brot:"Brot",cafe:"Tasse",haus:"Haus",werkzeug:"Werkzeug",pflanze:"Pflanze",schild:"Schild",herz:"Herz",kind:"Kind",pfote:"Haustier",flug:"Reise",auto:"Auto",rad:"Fahrrad",ball:"Sport",kamera:"Kamera",musik:"Musik",buch:"Buch",tasche:"Tasche",geschenk:"Geschenk",handy:"Handy",schein:"Geld",tausch:"Tausch",stern:"Stern"};
+/* Gehalt trägt die Sparquoten, Offen die Prüfliste */
+const FEST=new Set(["Gehalt","Offen"]),SCHNELLMAX=7;
+const EINST0={auszug:{},neu:[],gruppen:[],ort:{},folge:{},aussehen:{},schnell:["Kantine","Bäcker","Supermarkt","Restaurant & Café","Drogerie","Parken","Geschenke"],namen:{},aus:[],konten:["Bar","Karte","Giro"],anteile:[],sich:"",sichOrt:"",stand:""};
+const FORMAT="haushaltsbuch",VERSION=1;
+class Fehler extends Error{}
+const sum=l=>l.reduce((a,x)=>a+x,0),kopie=x=>JSON.parse(JSON.stringify(x));
+
+const nachFolge=(l,f=[])=>[...f.filter((x,i)=>l.includes(x)&&f.indexOf(x)===i),...l.filter(x=>!f.includes(x))];
+/* Grundbestand plus eigene Gruppen, Umzüge, Reihenfolge und Aussehen */
+function baum(einst){
+ const e={...EINST0,...einst},aus=new Set(e.aus),K=new Map(),U=new Map(),roh=new Map(),i=GRUND.findIndex(g=>g[0]==="Unklar"),da=new Set(GRUND.map(g=>g[0]));
+ const eigen=[...new Set(e.gruppen)].filter(h=>!da.has(h)).map(h=>[h,"mob","stern",[],"aus",true]);
+ const frei=[...GRUND.slice(0,i),...eigen],ord=nachFolge(frei.map(g=>g[0]),e.folge["*"]);
+ for(const[h,f,ic,,art="aus",eg=false]of[...ord.map(h=>frei.find(g=>g[0]===h)),...GRUND.slice(i)]){const l=e.aussehen[h]||{};K.set(h,{h,name:e.namen[h]||h,f:FARBEN[l.f]?l.f:f,ic:SYMBOLE[l.ic]?l.ic:ic,art,eigen:eg,fest:h==="Unklar",unter:[]})}
+ for(const[h,,,us]of GRUND)for(const u of us)roh.set(u,[h,false]);for(const n of e.neu)if(!roh.has(n.u)&&K.has(n.h))roh.set(n.u,[n.h,true]);
+ const je=new Map([...K.keys()].map(h=>[h,[]]));for(const[u,[h]]of roh){const z=K.get(e.ort[u]);je.get(z&&!z.fest&&!FEST.has(u)&&z.art===K.get(h).art?z.h:h).push(u)}
+ for(const[h,l]of je)for(const u of nachFolge(l,e.folge[h])){const g=K.get(h),x={u,h,name:e.namen[u]||u,art:g.art,aus:aus.has(u),eigen:roh.get(u)[1],fest:FEST.has(u)};U.set(u,x);g.unter.push(x)}
+ return{K,U};
+}
+/* Kategorien ändern: liefert neue Einstellungen, wirft Fehler mit Text für den Nutzer */
+const name=t=>{const n=String(t).trim().replace(/\s+/g," ");if(!n)throw new Fehler("Bitte einen Namen eingeben");if(n.length>40)throw new Fehler("Der Name ist zu lang");return n};
+const dopp=(l,n,k)=>{if([...l.values()].some(x=>(x.u??x.h)!==k&&x.name.toLowerCase()===n.toLowerCase()))throw new Fehler(`„${n}“ gibt es schon`)};
+const schluessel=(T,n)=>{let k=n,i=2;while(T.K.has(k)||T.U.has(k)||k==="*")k=`${n} #${i++}`;return k};
+const benannt=(e,k,n)=>{n===k?delete e.namen[k]:e.namen[k]=n};
+const muss=(m,k)=>{const x=m.get(k);if(!x)throw new Fehler("Diese Kategorie gibt es nicht mehr");return x};
+const ganz=e=>({...kopie(EINST0),...kopie(e)});
+function legeAn(einst,h,t){const T=baum(einst),n=name(t),g=muss(T.K,h),e=ganz(einst);if(g.fest)throw new Fehler("Hier geht keine neue Kategorie");dopp(T.U,n);const u=schluessel(T,n);e.neu.push({u,h});benannt(e,u,n);return{einst:e,u}}
+function legeGruppe(einst,t,f,ic){const T=baum(einst),n=name(t),e=ganz(einst);dopp(T.K,n);const h=schluessel(T,n);e.gruppen.push(h);e.aussehen[h]={f,ic};benannt(e,h,n);return{einst:e,h}}
+function benenne(einst,k,t){const T=baum(einst),n=name(t),e=ganz(einst);T.K.has(k)?dopp(T.K,n,k):(muss(T.U,k),dopp(T.U,n,k));benannt(e,k,n);return e}
+function verschiebe(einst,u,h){const T=baum(einst),x=muss(T.U,u),g=muss(T.K,h),e=ganz(einst);if(x.h===h)return e;
+ if(x.fest||g.fest||g.art!==x.art)throw new Fehler("Dorthin lässt sich diese Kategorie nicht verschieben, sonst ändern sich die Summen");
+ delete e.ort[u];const n=e.neu.find(y=>y.u===u);if(n)n.h=h;else if(GRUND.find(y=>y[0]===h)?.[3].includes(u)!==true)e.ort[u]=h;return e}
+/* k: Unterkategorie oder Gruppe, d: -1 nach oben, 1 nach unten */
+function sortiere(einst,k,d){const T=baum(einst),e=ganz(einst),x=T.U.get(k),f=x?x.h:"*",l=x?T.K.get(x.h).unter.map(y=>y.u):[...T.K.values()].filter(g=>g.art==="aus"&&!g.fest).map(g=>g.h),i=l.indexOf(k),j=i+d;if(i<0||j<0||j>=l.length)return e;[l[i],l[j]]=[l[j],l[i]];e.folge[f]=l;return e}
+const weg=(e,k)=>{e.neu=e.neu.filter(n=>n.u!==k);e.gruppen=e.gruppen.filter(h=>h!==k);e.aus=e.aus.filter(u=>u!==k);e.schnell=e.schnell.filter(u=>u!==k);for(const f of["namen","ort","aussehen","folge"])delete e[f][k];for(const f in e.folge)e.folge[f]=e.folge[f].filter(x=>x!==k)};
+/* eigene Kategorie verschwindet danach, eine vorgegebene wird ausgeblendet */
+function fuehreZusammen(einst,bs,von,nach){const T=baum(einst),a=muss(T.U,von),b=muss(T.U,nach),e=ganz(einst);
+ if(von===nach||a.fest||b.fest||a.art!==b.art)throw new Fehler("Diese beiden Kategorien lassen sich nicht zusammenführen");
+ if(a.eigen)weg(e,von);else{if(!e.aus.includes(von))e.aus.push(von);e.schnell=e.schnell.filter(u=>u!==von)}
+ return{einst:e,paare:bs.filter(x=>x.u===von).map(x=>[x,{...x,u:nach}])}}
+function loesche(einst,bs,k){const T=baum(einst),e=ganz(einst),x=T.U.get(k)||muss(T.K,k);
+ if(!x.eigen)throw new Fehler("Vorgegebene Kategorien lassen sich nur ausblenden");
+ if(x.unter?.length)throw new Fehler("Die Gruppe ist noch nicht leer");if(bs.some(b=>b.u===k))throw new Fehler("Es gibt noch Buchungen in dieser Kategorie");weg(e,k);return e}
+/* auch für Kategorien, die (noch) nicht bekannt sind, z. B. weil ein anderes Gerät sie gerade angelegt hat */
+const unter=(B,u)=>B.U.get(u)||{u,h:"Unklar",name:u,art:"aus"};
+
+/* halbe Werte zur geraden Zahl, wie in Python */
+const teil=(g,q)=>{const p=g*q,r=Math.floor(p/100),z=p-r*100;return r+(z>50||(z===50&&r%2!==0)?1:0)};
+const mein=x=>x.q===100?x.g:teil(x.g,x.q);
+/* Eingabe wie 12,50 oder -1.234,5 oder 12.50; null, wenn ungültig */
+function betrag(t){
+ const s=String(t).replace(/[\s\u00a0€]/g,"").replace(/^[−–]/,"-");
+ let m=s.match(/^(-?)(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?$/)||s.match(/^(-?)(\d+)\.(\d{1,2})$/);if(!m)return null;
+ const g=(+m[2].replace(/\./g,"")*100+ +((m[3]||"")+"00").slice(0,2))*10;return Number.isSafeInteger(g)&&g<=1e10?(m[1]&&g?-g:g):null;
+}
+const anteil=(einst,k,d)=>{let p=100;for(const a of[...(einst.anteile||[])].sort((a,b)=>a.ab<b.ab?-1:1))if(a.konto===k&&a.ab<=d)p=a.prozent;return p};
+const neueId=()=>[...crypto.getRandomValues(new Uint8Array(6))].map(b=>b.toString(16).padStart(2,"0")).join("");
+const istTag=d=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return false;const t=new Date(d+"T12:00:00Z");return!isNaN(t)&&t.toISOString().slice(0,10)===d};
+const tag=(t=new Date())=>`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,"0")}-${String(t.getDate()).padStart(2,"0")}`;
+const tageSeit=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/864e5);
+/* IBAN, Karten-, Kunden- und Vertragsnummern entfernen, wie sauber() in finanz/modell.py */
+const sauber=t=>String(t).replace(/\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}(?:\s?[A-Z0-9]{1,3})?\b/g," ").replace(/\b(?:\d{4}[ -]){3}\d{1,4}\b/g," ").replace(/\b\d{3}\.\d{3}\.\d{3}-\d\b/g," ").replace(/\b\d{7,}\b/g," ").replace(/\s+/g," ").trim();
+
+/* immer alle Felder, damit beim Zusammenführen in der Datenbank nichts Altes stehen bleibt */
+function buchung(x){
+ const b={id:String(x.id||""),d:String(x.d||""),t:sauber(x.t||"").slice(0,200),u:String(x.u||""),g:x.g,q:x.q??100,k:String(x.k||""),n:sauber(x.n||"").slice(0,200),o:!!x.o,hand:!!x.hand,a:String(x.a||"")};
+ if(!/^[\w-]{4,40}$/.test(b.id))throw new Fehler("Buchung ohne gültige Kennung");
+ if(!istTag(b.d))throw new Fehler(`Ungültiges Datum: ${b.d}`);
+ if(!Number.isSafeInteger(b.g))throw new Fehler(`Ungültiger Betrag am ${b.d}`);
+ if(!Number.isInteger(b.q)||b.q<0||b.q>100)throw new Fehler(`Ungültiger Anteil am ${b.d}`);
+ if(!b.u)throw new Fehler(`Buchung ohne Kategorie am ${b.d}`);
+ return b;
+}
+const gleich=(a,b)=>["d","t","u","g","q","k","n","o","hand"].every(f=>a[f]===b[f]);
+
+/* p: "2026" oder "2026-11" */
+const imZeitraum=(bs,p)=>bs.filter(x=>x.d.startsWith(p));
+function monate(p,erster,heute){const a=p.length===7?[p]:Array.from({length:12},(_,i)=>`${p}-${String(i+1).padStart(2,"0")}`);return a.filter(m=>m>=erster&&m<=heute.slice(0,7))}
+function periode(B,bs,p,heute){
+ const ein={},spar={},kat={};let E=0,A=0,S=0;const erster=bs.length?bs.reduce((a,x)=>x.d<a?x.d:a,"9999").slice(0,7):heute.slice(0,7),mit=new Set();
+ for(const x of imZeitraum(bs,p)){const c=unter(B,x.u),b=mein(x);
+  if(c.art==="ein"){E+=b;ein[x.u]=(ein[x.u]||0)+b;if(x.u==="Gehalt")mit.add(x.d.slice(0,7))}
+  else if(c.art==="spar"){S+=b;spar[x.u]=(spar[x.u]||0)+b}
+  else{A+=b;const k=kat[c.h]??={s:0,u:{}};k.s+=b;k.u[x.u]=(k.u[x.u]||0)+b}}
+ const ms=monate(p,erster,heute),fehlt=ms.filter(m=>!mit.has(m)),ok=E>0&&fehlt.length<ms.length;
+ return{E,A,S,rest:E-A-S,ein,spar,kat:Object.entries(kat).sort((a,b)=>b[1].s-a[1].s),fehlt,vsq:ok?S/E:null,gsq:ok?(E-A)/E:null};
+}
+/* Zusammenfassung für das iPhone-Widget: nur Monatssumme und Gruppen in ganzen Euro, nie einzelne Buchungen */
+const GRUPPENMAX=14;
+function kurzstand(B,bs,heute){
+ const p=periode(B,bs,heute.slice(0,7),heute),eu=v=>Math.round(v/1000)||0,l=p.kat.filter(([,x])=>eu(x.s)>0),g=(l.length>GRUPPENMAX?l.slice(0,GRUPPENMAX-1):l).map(([h,x])=>{const k=B.K.get(h);return{name:k.name.length>20?k.name.slice(0,19).trim()+"…":k.name,farbe:k.f,betrag:eu(x.s)}});
+ if(l.length>GRUPPENMAX)g.push({name:"Übrige",farbe:"unk",betrag:eu(sum(l.slice(GRUPPENMAX-1).map(([,x])=>x.s)))});
+ return{stand:heute,summe:eu(p.A),gruppen:g};
+}
+/* Geldfluss: links Zuflüsse, rechts Verwendung, beide Seiten gleich groß */
+function fluss(B,p){
+ const li=[],re=[],n=u=>unter(B,u).name;
+ for(const[u,v]of Object.entries(p.ein))(v>=0?li:re).push([n(u),Math.abs(v),"ein"]);
+ let sp=0;for(const[u,v]of Object.entries(p.spar))v>=0?sp+=v:li.push([n(u),-v,"spar"]);
+ for(const[h,x]of p.kat)(x.s>=0?re:li).push([B.K.get(h).name,Math.abs(x.s),B.K.get(h).f]);
+ if(sp)re.push([B.K.get("Sparen").name,sp,"spar"]);
+ if(p.rest>0)re.push(["Übrig",p.rest,"rest"]);if(p.rest<0)li.push(["Rücklage",-p.rest,"rest"]);
+ const o=l=>l.filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);return{li:o(li),re:o(re)};
+}
+/* Sicherung */
+const packe=(bs,einst,jetzt)=>JSON.stringify({format:FORMAT,version:VERSION,erstellt:jetzt,einst:{...EINST0,...einst},buchungen:[...bs].sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:a.id<b.id?-1:1)});
+function lies(text){
+ let j;try{j=JSON.parse(text)}catch{throw new Fehler("Das ist keine Sicherungsdatei dieser App.")}
+ if(j?.format!==FORMAT||!Array.isArray(j.buchungen))throw new Fehler("Das ist keine Sicherungsdatei dieser App.");
+ if(j.version!==VERSION)throw new Fehler("Diese Datei stammt aus einer anderen Version der App.");
+ const e={...kopie(EINST0),...(j.einst||{})},ob=x=>x&&typeof x==="object"&&!Array.isArray(x),txt=l=>Array.isArray(l)&&l.every(x=>typeof x==="string");
+ if(![e.gruppen,e.aus,e.schnell,e.konten].every(txt)||![e.ort,e.folge,e.aussehen,e.namen,e.auszug].every(ob)||!Object.values(e.auszug).every(x=>typeof x==="string")||!Object.values(e.folge).every(txt)||!Object.values(e.namen).every(x=>typeof x==="string")||!Array.isArray(e.anteile)||!Array.isArray(e.neu)||!e.neu.every(n=>typeof n?.u==="string"&&(GRUND.some(g=>g[0]===n.h)||e.gruppen.includes(n.h))))throw new Fehler("Die Einstellungen in der Datei sind beschädigt.");
+ const B=baum(e),bs=j.buchungen.map(buchung),ids=new Set(bs.map(x=>x.id));
+ if(ids.size!==bs.length)throw new Fehler("Die Datei enthält doppelte Kennungen.");
+ const x=bs.find(x=>!B.U.has(x.u));if(x)throw new Fehler(`Unbekannte Kategorie in der Datei: ${x.u}`);
+ return{einst:e,buchungen:bs,erstellt:String(j.erstellt||"")};
+}
+/* Änderungen als Paare [alt|null, neu|null] */
+function vergleiche(ist,datei){const a=new Map(ist.map(x=>[x.id,x])),neu=[],anders=[],gl=[];for(const x of datei){const y=a.get(x.id);if(!y)neu.push([null,x]);else{gleich(x,y)?gl.push(x):anders.push([y,x]);a.delete(x.id)}}return{neu,anders,gleich:gl.length,nurApp:[...a.values()].map(y=>[y,null])}}
+/* Paare -> je Monat {id: Buchung|null}; das Schreiben kommt vor dem Löschen im alten Monat */
+function flicken(paare){const s={},l={};for(const[a,n]of paare){if(n)(s[n.d.slice(0,7)]??={})[n.id]=n;if(a&&(!n||n.d.slice(0,7)!==a.d.slice(0,7)))(l[a.d.slice(0,7)]??={})[a.id]=null}return[...Object.entries(s),...Object.entries(l)].map(([m,b])=>({m,b}))}
+/* Kategorien der App bleiben; aus der Datei kommt nur, was fehlt. Eine noch unveränderte App übernimmt alles. */
+function vereinige(ist,neu){const e=ganz(ist),leer=!e.neu.length&&!e.gruppen.length&&!Object.keys(e.ort).length&&!Object.keys(e.folge).length&&!Object.keys(e.namen).length&&!Object.keys(e.aussehen).length;
+ if(leer)for(const f of["ort","folge","aussehen","schnell","namen","aus"])e[f]=kopie(neu[f]);
+ for(const n of neu.neu)if(!e.neu.some(x=>x.u===n.u)){e.neu.push(n);if(neu.namen[n.u])e.namen[n.u]=neu.namen[n.u]}
+ for(const h of neu.gruppen)if(!e.gruppen.includes(h)&&(leer||e.neu.some(n=>n.h===h))){e.gruppen.push(h);if(neu.aussehen[h])e.aussehen[h]=neu.aussehen[h];if(neu.namen[h])e.namen[h]=neu.namen[h]}
+ for(const k of neu.konten)if(!e.konten.includes(k))e.konten.push(k);if(!e.anteile.length)e.anteile=neu.anteile;e.auszug={...neu.auszug,...e.auszug};return e}
+return{GRUND,EINST0,FARBEN,SYMBOLE,SCHNELLMAX,legeAn,legeGruppe,benenne,verschiebe,sortiere,fuehreZusammen,loesche,Fehler,sum,kopie,baum,unter,teil,mein,betrag,anteil,neueId,istTag,tag,tageSeit,sauber,buchung,gleich,imZeitraum,periode,kurzstand,fluss,packe,lies,vergleiche,flicken,vereinige};
+})();
+if(typeof module!=="undefined")module.exports=KERN;
