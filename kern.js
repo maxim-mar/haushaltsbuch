@@ -40,7 +40,7 @@ const FARBEN={essen:"Grün",lim:"Limette",abo:"Gelb",frei:"Orange",shop:"Koralle
 const SYMBOLE={besteck:"Besteck",korb:"Einkaufswagen",brot:"Brot",cafe:"Tasse",haus:"Haus",werkzeug:"Werkzeug",pflanze:"Pflanze",schild:"Schild",herz:"Herz",kind:"Kind",pfote:"Haustier",flug:"Reise",auto:"Auto",rad:"Fahrrad",ball:"Sport",kamera:"Kamera",musik:"Musik",buch:"Buch",tasche:"Tasche",geschenk:"Geschenk",handy:"Handy",schein:"Geld",tausch:"Tausch",stern:"Stern",glas:"Glas",bank:"Bank"};
 /* Gehalt trägt die Sparquoten, Offen die Prüfliste */
 const FEST=new Set(["Gehalt","Offen"]),SCHNELLMAX=7;
-const EINST0={auszug:{},neu:[],gruppen:[],ort:{},folge:{},aussehen:{},stufe:2,schnell:["Kantine","Bäcker","Lebensmittel & Getränke","Restaurant & Café","Drogerie","Parken","Geschenke"],namen:{},aus:[],konten:["Bar","Karte","Giro"],anteile:[],sich:"",sichOrt:"",stand:""};
+const EINST0={auszug:{},neu:[],gruppen:[],ort:{},folge:{},aussehen:{},stufe:2,schnell:["Kantine","Bäcker","Lebensmittel & Getränke","Restaurant & Café","Drogerie","Parken","Geschenke"],namen:{},aus:[],konten:["Bar","Karte","Giro"],anteile:[],sich:"",sichOrt:"",stand:"",kredite:null};
 const FORMAT="haushaltsbuch",VERSION=1;
 class Fehler extends Error{}
 const sum=l=>l.reduce((a,x)=>a+x,0),kopie=x=>JSON.parse(JSON.stringify(x));
@@ -128,9 +128,11 @@ const tageSeit=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/864e5);
 /* IBAN, Karten-, Kunden- und Vertragsnummern entfernen, wie sauber() in finanz/modell.py */
 const sauber=t=>String(t).replace(/\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}(?:\s?[A-Z0-9]{1,3})?\b/g," ").replace(/\b(?:\d{4}[ -]){3}\d{1,4}\b/g," ").replace(/\b\d{3}\.\d{3}\.\d{3}-\d\b/g," ").replace(/\b\d{7,}\b/g," ").replace(/\s+/g," ").trim();
 
+/* kr: Kredit, den diese Zahlung als Sondertilgung senkt (kredit.js), sonst leer */
+const TILG="Kredittilgung";
 /* immer alle Felder, damit beim Zusammenführen in der Datenbank nichts Altes stehen bleibt */
 function buchung(x){
- const b={id:String(x.id||""),d:String(x.d||""),t:sauber(x.t||"").slice(0,200),u:String(x.u||""),g:x.g,q:x.q??100,k:String(x.k||""),n:sauber(x.n||"").slice(0,200),o:!!x.o,hand:!!x.hand,a:String(x.a||""),tags:tags(x.tags)};
+ const b={id:String(x.id||""),d:String(x.d||""),t:sauber(x.t||"").slice(0,200),u:String(x.u||""),g:x.g,q:x.q??100,k:String(x.k||""),n:sauber(x.n||"").slice(0,200),o:!!x.o,hand:!!x.hand,a:String(x.a||""),tags:tags(x.tags),kr:x.u===TILG&&/^[\w-]{1,20}$/.test(x.kr||"")?x.kr:""};
  if(!/^[\w-]{4,40}$/.test(b.id))throw new Fehler("Buchung ohne gültige Kennung");
  if(!istTag(b.d))throw new Fehler(`Ungültiges Datum: ${b.d}`);
  if(!Number.isSafeInteger(b.g))throw new Fehler(`Ungültiger Betrag am ${b.d}`);
@@ -138,7 +140,7 @@ function buchung(x){
  if(!b.u)throw new Fehler(`Buchung ohne Kategorie am ${b.d}`);
  return b;
 }
-const gleich=(a,b)=>["d","t","u","g","q","k","n","o","hand"].every(f=>a[f]===b[f])&&(a.tags||[]).join("\n")===(b.tags||[]).join("\n");
+const gleich=(a,b)=>["d","t","u","g","q","k","n","o","hand"].every(f=>a[f]===b[f])&&(a.tags||[]).join("\n")===(b.tags||[]).join("\n")&&(a.kr||"")===(b.kr||"");
 
 /* p: "2026" oder "2026-11" */
 const imZeitraum=(bs,p)=>bs.filter(x=>x.d.startsWith(p));
@@ -169,6 +171,8 @@ function fluss(B,p){
  if(p.rest>0)re.push(["Übrig",p.rest,"rest"]);if(p.rest<0)li.push(["Rücklage",-p.rest,"rest"]);
  const o=l=>l.filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);return{li:o(li),re:o(re)};
 }
+/* Anteil einer neuen Buchung: folgt dem Konto bei Ausgaben und bei der Kredittilgung, sonst zählt der volle Betrag */
+const anteilFuer=(einst,T,u,k,d)=>unter(T,u).art==="aus"||u===TILG?anteil(einst,k,d):100;
 /* Sicherung */
 const packe=(bs,einst,jetzt)=>JSON.stringify({format:FORMAT,version:VERSION,erstellt:jetzt,einst:{...EINST0,...einst},buchungen:[...bs].sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:a.id<b.id?-1:1)});
 function lies(text){
@@ -177,6 +181,7 @@ function lies(text){
  if(j.version!==VERSION)throw new Fehler("Diese Datei stammt aus einer anderen Version der App.");
  const e={...kopie(EINST0),stufe:1,...(j.einst||{})},ob=x=>x&&typeof x==="object"&&!Array.isArray(x),txt=l=>Array.isArray(l)&&l.every(x=>typeof x==="string");
  if(![e.gruppen,e.aus,e.schnell,e.konten].every(txt)||![e.ort,e.folge,e.aussehen,e.namen,e.auszug].every(ob)||!Object.values(e.auszug).every(x=>typeof x==="string")||!Object.values(e.folge).every(txt)||!Object.values(e.namen).every(x=>typeof x==="string")||!Array.isArray(e.anteile)||!Array.isArray(e.neu)||!e.neu.every(n=>typeof n?.u==="string"&&(GRUND.some(g=>g[0]===n.h)||GRUPPE_ALT[n.h]||e.gruppen.includes(n.h))))throw new Fehler("Die Einstellungen in der Datei sind beschädigt.");
+ e.kredite=e.kredite&&typeof KREDIT!=="undefined"?KREDIT.pruefe(e.kredite):e.kredite||null;
  const H=hebe(e,j.buchungen.map(buchung)),B=baum(H.einst),bs=H.buchungen,ids=new Set(bs.map(x=>x.id));
  if(ids.size!==bs.length)throw new Fehler("Die Datei enthält doppelte Kennungen.");
  const x=bs.find(x=>!B.U.has(x.u));if(x)throw new Fehler(`Unbekannte Kategorie in der Datei: ${x.u}`);
@@ -191,7 +196,7 @@ function vereinige(ist,neu){const e=ganz(ist),leer=!e.neu.length&&!e.gruppen.len
  if(leer)for(const f of["ort","folge","aussehen","schnell","namen","aus"])e[f]=kopie(neu[f]);
  for(const n of neu.neu)if(!e.neu.some(x=>x.u===n.u)){e.neu.push(n);if(neu.namen[n.u])e.namen[n.u]=neu.namen[n.u]}
  for(const h of neu.gruppen)if(!e.gruppen.includes(h)&&(leer||e.neu.some(n=>n.h===h))){e.gruppen.push(h);if(neu.aussehen[h])e.aussehen[h]=neu.aussehen[h];if(neu.namen[h])e.namen[h]=neu.namen[h]}
- for(const k of neu.konten)if(!e.konten.includes(k))e.konten.push(k);if(!e.anteile.length)e.anteile=neu.anteile;e.auszug={...neu.auszug,...e.auszug};return e}
-return{GRUND,HAENDLER,norm,passt,hebe,tags,tagliste,tagAendern,liesZuordnung,ordneZu,EINST0,FARBEN,SYMBOLE,SCHNELLMAX,legeAn,legeGruppe,benenne,verschiebe,sortiere,fuehreZusammen,loesche,Fehler,sum,kopie,baum,unter,teil,mein,betrag,anteil,neueId,istTag,tag,tageSeit,sauber,buchung,gleich,imZeitraum,periode,kurzstand,fluss,packe,lies,vergleiche,flicken,vereinige};
+ for(const k of neu.konten)if(!e.konten.includes(k))e.konten.push(k);if(!e.anteile.length)e.anteile=neu.anteile;e.auszug={...neu.auszug,...e.auszug};if(!e.kredite)e.kredite=kopie(neu.kredite||null);return e}
+return{GRUND,HAENDLER,norm,passt,hebe,tags,tagliste,tagAendern,liesZuordnung,ordneZu,EINST0,FARBEN,SYMBOLE,SCHNELLMAX,legeAn,legeGruppe,benenne,verschiebe,sortiere,fuehreZusammen,loesche,Fehler,sum,kopie,baum,unter,teil,mein,betrag,anteil,anteilFuer,neueId,istTag,tag,tageSeit,sauber,buchung,gleich,imZeitraum,periode,kurzstand,fluss,packe,lies,vergleiche,flicken,vereinige};
 })();
 if(typeof module!=="undefined")module.exports=KERN;

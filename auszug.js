@@ -171,7 +171,9 @@ function ordne(aus,bs,einst,konto){
  for(const e of E){if(e.art==="info"||e.art==="bekannt")continue;
   const na=norm(e.u.name),nz=norm(e.u.zweck);let u="Offen",ok=false,t=text(e.u)||"Ohne Text";
   const v=rate(e);
-  if(e.u.karte==="geb"&&konto!==SCALABLE)e.hin="Gebühr oder Zinsen der Karte";
+  const kr=e.b<0&&typeof KREDIT!=="undefined"?KREDIT.erkenne(einst.kredite,e.u.d,e.u.name+" "+e.u.zweck,-e.b):"";e.kr=kr;
+  if(kr){u="Kredittilgung";ok=true;e.hin="Senkt deinen Hauskredit als Sondertilgung"}
+  else if(e.u.karte==="geb"&&konto!==SCALABLE)e.hin="Gebühr oder Zinsen der Karte";
   else if(e.u.fest&&T.U.has(e.u.fest)){u=e.u.fest;ok=!e.u.pruef;e.hin=e.u.pruef||""}
   else if(ONLINE.test(na)||v?.r.x.u==="Online-Einkauf")e.hin="Online-Kauf, bitte einsortieren";
   else if(v){u=v.r.x.u;ok=v.klar&&eindeutig(e,v.r)&&u!=="Barauszahlung"&&!["Reisen","Auslagen"].includes(T.U.get(u).h);if(schnitt(v.r.w,e.w)===v.r.w.size&&!/ (?:fl|fi|ff|ft|tt) /.test(v.r.x.t))t=v.r.x.t}
@@ -190,7 +192,7 @@ function ordne(aus,bs,einst,konto){
   else if(e.b>0&&KERN.anteil(einst,konto,e.u.d)<100&&inh.some(n=>nw.size>1&&nw.has(n.at(-1))))um("Beitrag zum Gemeinschaftskonto");
   else if(e.b<0&&/geldautomat|bargeldauszahlung|\batm\b/.test(na+" "+nz)||e.b<0&&BANK.test(na)&&KARTE.test(e.u.zweck))um("Barabhebung, Bargeld trägst du einzeln ein");
   else{e.an=true;const h=[...frei].filter(r=>r.b===e.b&&nah(r.x.d,e.u.d)&&(drin(r)||!ausAuszug(r))),hand=h.find(r=>r.x.hand);
-   if(hand){frei.delete(hand);e.alt=hand.x;e.art="neu";e.hin="Mit deinem Eintrag zusammengeführt";e.x=KERN.buchung({...hand.x,id:e.u.id,k:konto,hand:false,t:hand.x.t===T.U.get(hand.x.u)?.name?e.t:hand.x.t})}
+   if(hand){frei.delete(hand);e.alt=hand.x;e.art="neu";e.hin="Mit deinem Eintrag zusammengeführt";e.x=KERN.buchung({...hand.x,id:e.u.id,k:konto,kr:hand.x.kr||e.kr,hand:false,t:hand.x.t===T.U.get(hand.x.u)?.name?e.t:hand.x.t})}
    else if(h.length){e.x.o=true;e.art="pruefen";e.hin=`Vielleicht schon da: ${h[0].x.t}`}
    else{e.art=e.x.o?"pruefen":"neu";const d=[...fremd].filter(r=>r.b===e.b&&nah(r.x.d,e.u.d)).sort((a,c)=>Math.abs(KERN.tageSeit(a.x.d,e.u.d))-Math.abs(KERN.tageSeit(c.x.d,e.u.d)))[0];
     if(d){fremd.delete(d);e.doppel=d.x;e.eigen=e.x;e.art="pruefen";e.an=false;e.hin=`Vielleicht dein Eintrag unter „${d.x.k}“`}}}
@@ -198,9 +200,9 @@ function ordne(aus,bs,einst,konto){
  return E;
 }
 /* Kategorie setzen; bei Einnahmen zählt der Eingang positiv, bei allem anderen der Ausgang */
-function setze(e,u,ok,T,einst,konto){const a=T.U.get(u).art;e.x=KERN.buchung({id:e.u.id,d:e.u.d,t:e.x?.t||e.t,u,g:a==="ein"?e.b:-e.b,q:a==="aus"?KERN.anteil(einst,konto,e.u.d):100,k:konto,n:e.x?.n||"",o:!ok,hand:false})}
+function setze(e,u,ok,T,einst,konto){const a=T.U.get(u).art;e.x=KERN.buchung({id:e.u.id,d:e.u.d,t:e.x?.t||e.t,u,g:a==="ein"?e.b:-e.b,q:KERN.anteilFuer(einst,T,u,konto,e.u.d),k:konto,kr:e.kr,n:e.x?.n||"",o:!ok,hand:false})}
 /* Entscheidung bei doppel: dieselbe Buchung ersetzt den Eintrag von Hand und behält Kategorie, Datum und Notiz; der Anteil folgt dem Konto, wenn er nicht von Hand geändert war */
-function gleich(e,T,einst,konto){const h=e.doppel,q=T.U.get(h.u).art==="aus"&&h.q===KERN.anteil(einst,h.k,h.d)?KERN.anteil(einst,konto,h.d):h.q;e.alt=h;e.an=true;e.hin="Mit deinem Eintrag zusammengeführt";e.x=KERN.buchung({...h,id:e.u.id,k:konto,q,hand:false,t:h.t===T.U.get(h.u).name?e.t:h.t})}
+function gleich(e,T,einst,konto){const h=e.doppel,q=h.q===KERN.anteilFuer(einst,T,h.u,h.k,h.d)?KERN.anteilFuer(einst,T,h.u,konto,h.d):h.q;e.alt=h;e.an=true;e.hin="Mit deinem Eintrag zusammengeführt";e.x=KERN.buchung({...h,id:e.u.id,k:konto,q,kr:h.kr||e.kr,hand:false,t:h.t===T.U.get(h.u).name?e.t:h.t})}
 function andere(e){e.alt=null;e.an=true;e.hin="";e.x=e.eigen}
 const paare=E=>E.filter(e=>e.an&&e.x).flatMap(e=>e.alt?[[e.alt,null],[null,e.x]]:[[null,e.x]]);
 return{liesDkb,liesTr,liesSc,liesKarte,liesPdf,liesPaypal,ordne,setze,gleich,andere,paare,worte};
