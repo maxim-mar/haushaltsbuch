@@ -72,6 +72,51 @@ function liesVorschlag(r,{T,bs,ids}){const m=new Map(),je=new Map(bs.map(x=>[x.i
   const us=[...new Set((Array.isArray(v.kategorien)?v.kategorien:[]).map(n=>findeU(T,n)).filter(u=>u&&passt(T,x,u)))].slice(0,3),frage=kurz(v.frage,140);if(us.length)m.set(x.id,{frage,us})}
  return m}
 
+/* Sortieren über die Claude-App: ein kurzer Auftrag mit unklaren Händlern hinaus, nur Nummern und Kategorien zurück. Beträge kommen nie aus der Antwort */
+const JE_RUNDE=120,KOPF="Sortierauftrag Haushaltsbuch";
+const ONLINE=/\b(amazon|amzn|ebay|aliexpress|temu)\b/;
+/* gleiche Händler zusammen: Richtung, bisheriger Vorschlag und Wörter des Textes ohne Nummern */
+function gruppiere(T,l){const m=new Map();for(const x of l){const w=[...A.worte(x.t)].sort().join(" ")||klein(x.t),s=(zufluss(T,x)?"+":"-")+x.u+"|"+(ONLINE.test(K.norm(x.t))?K.norm(x.t).match(ONLINE)[1].replace("amzn","amazon"):w);m.has(s)?m.get(s).l.push(x):m.set(s,{s,l:[x]})}
+ return[...m.values()].sort((a,b)=>b.l.length-a.l.length||(a.l[0].d<b.l[0].d?1:-1))}
+/* liefert {id, g:[[Kennungen]], text, n, rest} */
+function sortierAuftrag(T,bs,offen,id){
+ const alle=gruppiere(T,offen),g=alle.slice(0,JE_RUNDE),wg=g.map(x=>A.worte(x.l[0].t)),bsp=new Map();
+ for(const x of [...bs].sort((a,b)=>a.d<b.d?1:-1)){if(bsp.size>=20)break;if(x.o||x.u==="Offen"||!T.U.has(x.u))continue;const w=[...A.worte(x.t)],s=w.join(" ");if(w.length&&!bsp.has(s)&&wg.some(v=>w.some(q=>q.length>3&&v.has(q))))bsp.set(s,`${kurz(x.t,60)}: ${K.unter(T,x.u).name}`)}
+ const eins=t=>kurz(t,80).replace(/\s*\|\s*/g," "),z=g.map(({l},i)=>{const b=l.map(x=>Math.abs(x.g)).sort((p,q)=>p-q),x=l[0];return[i+1,eins(x.t),zufluss(T,x)?"Eingang":"Ausgabe",l.length+"x",b[0]===b.at(-1)?euro(b[0])+" €":`${euro(b[0])} bis ${euro(b.at(-1))} €`,x.u==="Offen"?"":"Vermutung "+K.unter(T,x.u).name].filter(q=>q!=="").join(" | ")});
+ return{id,g:g.map(x=>x.l.map(y=>y.id)),n:K.sum(g.map(x=>x.l.length)),rest:alle.length-g.length,text:`${KOPF}
+Ordne die Händler aus meinem Kontoauszug den Kategorien meines Haushaltsbuchs zu. Die meisten Buchungen stammen aus Deutschland. ${DATEN}
+
+Kategorien (nur diese Namen, ohne Gruppe):
+${listeK(T)}
+${bsp.size?`\nSo habe ich Ähnliches bisher einsortiert:\n${[...bsp.values()].join("\n")}\n`:""}
+Händler: Nummer | Text | Richtung | Anzahl | Betrag
+${z.join("\n")}
+
+Antworte nur mit einem einzigen Codeblock, ohne Text davor oder danach. Erste Zeile: ANTWORT ${id}
+Danach genau eine Zeile je Nummer in einer dieser beiden Formen:
+1 | sicher | Kategorie
+2 | unsicher | Kategorie; Kategorie | kurze Rückfrage in Du-Form
+Regeln:
+- sicher: nur, wenn klar ist, was dieser Händler verkauft und eine Kategorie eindeutig passt. Kennst du ihn nicht, darfst du kurz im Internet nachsehen.
+- unsicher: bei Privatpersonen, Kaufhäusern mit gemischtem Sortiment, Amazon und ähnlichen Marktplätzen, Bargeld und allem, was du nur raten kannst. Dann ein bis drei Kategorien, die wahrscheinlichste zuerst, und eine Frage mit höchstens zwölf Wörtern.
+- Eingang von einem Händler ist meist eine Erstattung und gehört in dessen Kategorie.
+- Lass keine Nummer aus.`};
+}
+/* text: Antwort aus der Zwischenablage. auf: die letzten Aufträge [{id,g}]. liefert {sicher:[[x,u]], vor:Map(id → {frage,us}), ohne} oder {fehler} */
+function liesSortierung(text,{T,bs,auf}){
+ const t=String(text??"");if(t.includes(KOPF))return{fehler:"Das ist noch der Auftrag, nicht die Antwort. Kopiere in Claude die Antwort."};
+ const id=/ANTWORT\s+([A-Z0-9]{4})\b/i.exec(t)?.[1]?.toUpperCase();if(!id)return{fehler:"In der Zwischenablage ist keine Antwort von Claude."};
+ const a=(Array.isArray(auf)?auf:[]).find(x=>x.id===id);if(!a)return{fehler:"Diese Antwort gehört zu einem früheren Auftrag. Gib den Auftrag bitte noch einmal an Claude."};
+ const je=new Map(bs.map(x=>[x.id,x])),sicher=[],vor=new Map(),da=new Set();
+ for(const zeile of t.split(/\r?\n/)){const f=zeile.replace(/^[\s|>*-]+/,"").replace(/[\s|]+$/,"").split("|").map(x=>x.replace(/[*`]/g,"").trim()),nr=/^\d+$/.test(f[0])?+f[0]:0,ids=a.g[nr-1];
+  if(!ids||da.has(nr)||!/^(un)?sicher$/i.test(f[1]||""))continue;da.add(nr);
+  const l=ids.map(i=>je.get(i)).filter(x=>x&&x.o);if(!l.length)continue;
+  const us=[...new Set(String(f[2]||"").split(";").map(n=>findeU(T,n)).filter(u=>u&&l.every(x=>passt(T,x,u))))].slice(0,3);if(!us.length)continue;
+  /* nie ohne Rückfrage: Marktplätze, Geld von und für andere, Reisen, Bargeld, sonstige Eingänge */
+  const h=T.U.get(us[0]).h,heikel=l.some(x=>ONLINE.test(K.norm(x.t)))||["Auslagen","Reisen"].includes(h)||["Barauszahlung","Sonstiger Eingang","Geldgeschenke"].includes(us[0]);
+  if(/^sicher$/i.test(f[1])&&us.length===1&&!heikel)for(const x of l)sicher.push([x,us[0]]);else for(const x of l)vor.set(x.id,{frage:kurz(f[3],140),us})}
+ return{sicher,vor,ohne:a.g.length-da.size}}
+
 /* Zahlen für Fragen: eine Tafel mit allen Monaten, dazu zwei Werkzeuge, die nur lesen */
 function tafel(T,bs,heute){
  const jm=heute.slice(0,7),alle=[...new Set(bs.map(x=>x.d.slice(0,7)))].filter(m=>m<=jm).sort(),ms=alle.slice(-24),ps=ms.map(m=>K.periode(T,bs,m,heute)),voll=ms.map(m=>m<jm),n=voll.filter(Boolean).length;
@@ -120,6 +165,6 @@ Tafel, Beträge in Euro, bei Gemeinschaftskosten schon der eigene Anteil:
 ${tafel(T,B,heute)}`},...v];
 }
 const glatt=t=>String(t).replace(/\s+[–—]\s+/g,", ").replace(/\*\*|__|^#+\s*/gm,"").trim();
-return{istFrage,zahlen,satzAuftrag,liesSatz,offenAuftrag,liesVorschlag,tafel,werkzeuge,frageAuftrag,glatt,VIELE};
+return{istFrage,zahlen,satzAuftrag,liesSatz,offenAuftrag,liesVorschlag,gruppiere,sortierAuftrag,liesSortierung,tafel,werkzeuge,frageAuftrag,glatt,VIELE};
 })();
 if(typeof module!=="undefined")module.exports=HELFER;

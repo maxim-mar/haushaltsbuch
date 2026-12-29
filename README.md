@@ -1,6 +1,6 @@
 # Haushaltsbuch
 
-Web-App fürs iPhone, ohne Konto und ohne Server. Alle Eingaben bleiben im Speicher des Geräts, die Seite sperrt Verbindungen zu fremden Servern. Dieses Repository enthält nur den erzeugten Programmcode, keine Buchungen.
+Web-App fürs iPhone, ohne Konto und ohne Server. Alle Eingaben bleiben im Speicher des Geräts, die Seite sperrt Verbindungen zu fremden Servern. Nur wer „Mit Claude sortieren“ nutzt, gibt dabei selbst eine Liste unklarer Buchungen an die eigene Claude-App weiter. Dieses Repository enthält nur den erzeugten Programmcode, keine Buchungen.
 
 **Einrichten:** Seite in Safari öffnen, Teilen, „Zum Home-Bildschirm“, „Als Web-App öffnen“ eingeschaltet lassen.
 
